@@ -262,14 +262,14 @@ func TestMigrateLegacyCacheVolumes_NoOpWhenNoLegacyVolume(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// embedTokenInHTTPSURL — both platforms now use this identically (Git
-// Remote & Credential Spec §7's corrected GitHub decision).
+// plainHTTPSRemoteURL — both platforms write credential-free remote URLs
+// (Git Remote & Credential Spec §7).
 // ---------------------------------------------------------------------------
 
-// remoteHasEmbeddedCredentials must distinguish a URL auth itself wrote
-// (embedded userinfo) from a bare URL the agent set via plain `git remote
-// add` — this is what tells rotate whether it's safe to rewrite the remote
-// (Git Remote & Credential Spec §9's rotate mechanical detail).
+// remoteHasEmbeddedCredentials must distinguish a legacy URL with an
+// embedded token from a plain one — this is what tells rotate whether to
+// strip the old token from the remote (Git Remote & Credential Spec §9's
+// rotate mechanical detail).
 func TestRemoteHasEmbeddedCredentials(t *testing.T) {
 	cases := []struct {
 		url  string
@@ -474,21 +474,24 @@ func resetAuthScriptFlags(t *testing.T) {
 	t.Cleanup(clear)
 }
 
-func TestEmbedTokenInHTTPSURL(t *testing.T) {
+func TestPlainHTTPSRemoteURL(t *testing.T) {
 	cases := []struct {
-		rawURL, user, token, want string
+		rawURL, want string
 	}{
-		{"https://gitlab.com/owner/project", "oauth2", "glpat-xxx", "https://oauth2:glpat-xxx@gitlab.com/owner/project.git"},
-		{"https://gitlab.com/owner/project.git", "oauth2", "glpat-xxx", "https://oauth2:glpat-xxx@gitlab.com/owner/project.git"},
-		{"https://github.com/owner/repo", "x-access-token", "ghp-yyy", "https://x-access-token:ghp-yyy@github.com/owner/repo.git"},
+		{"https://gitlab.com/owner/project", "https://gitlab.com/owner/project.git"},
+		{"https://gitlab.com/owner/project.git", "https://gitlab.com/owner/project.git"},
+		{"https://github.com/owner/repo", "https://github.com/owner/repo.git"},
+		// A legacy URL with an embedded token comes back without it.
+		{"https://oauth2:glpat-xxx@gitlab.com/owner/project.git", "https://gitlab.com/owner/project.git"},
+		{"https://x-access-token:ghp-yyy@github.com/owner/repo.git", "https://github.com/owner/repo.git"},
 	}
 	for _, tc := range cases {
-		got, err := embedTokenInHTTPSURL(tc.rawURL, tc.user, tc.token)
+		got, err := plainHTTPSRemoteURL(tc.rawURL)
 		if err != nil {
-			t.Fatalf("embedTokenInHTTPSURL(%q): unexpected error: %v", tc.rawURL, err)
+			t.Fatalf("plainHTTPSRemoteURL(%q): unexpected error: %v", tc.rawURL, err)
 		}
 		if got != tc.want {
-			t.Errorf("embedTokenInHTTPSURL(%q) = %q, want %q", tc.rawURL, got, tc.want)
+			t.Errorf("plainHTTPSRemoteURL(%q) = %q, want %q", tc.rawURL, got, tc.want)
 		}
 	}
 }

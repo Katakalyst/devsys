@@ -90,7 +90,7 @@ func setupGitHubRemote(reader *bufio.Reader, projectName string, st *repoAuthSta
 	if err != nil {
 		return "", "", nil, err
 	}
-	remoteURL, err = embedTokenInHTTPSURL(strings.TrimRight(authGitHubURL, "/")+"/"+ownerRepo, "x-access-token", tokenValue)
+	remoteURL, err = plainHTTPSRemoteURL(strings.TrimRight(authGitHubURL, "/") + "/" + ownerRepo)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("cannot build remote URL: %w", err)
 	}
@@ -135,7 +135,7 @@ func setupGitHubRemoteScriptable(projectName string, st *repoAuthStatus, mode, n
 	if err != nil {
 		return "", "", nil, err
 	}
-	remoteURL, err = embedTokenInHTTPSURL(strings.TrimRight(authGitHubURL, "/")+"/"+ownerRepo, "x-access-token", token)
+	remoteURL, err = plainHTTPSRemoteURL(strings.TrimRight(authGitHubURL, "/") + "/" + ownerRepo)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("cannot build remote URL: %w", err)
 	}

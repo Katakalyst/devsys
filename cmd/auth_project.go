@@ -413,7 +413,7 @@ func scriptableRotate(st *repoAuthStatus) (bool, error) {
 		return false, fmt.Errorf("%q has no token to rotate — use --create or --attach first", st.Repo.RelPath)
 	}
 
-	var tokenValue, userInfo string
+	var tokenValue string
 	var labels map[string]string
 
 	switch st.Platform {
@@ -426,7 +426,6 @@ func scriptableRotate(st *repoAuthStatus) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		userInfo = "oauth2"
 	case "github":
 		if authScriptToken == "" {
 			return false, fmt.Errorf("--token is required to rotate a GitHub PAT in non-interactive mode")
@@ -443,7 +442,6 @@ func scriptableRotate(st *repoAuthStatus) (bool, error) {
 			return false, err
 		}
 		tokenValue = authScriptToken
-		userInfo = "x-access-token"
 	}
 
 	if err := storeRepoSecret(st.SecretName, tokenValue, labels); err != nil {
@@ -453,11 +451,11 @@ func scriptableRotate(st *repoAuthStatus) (bool, error) {
 	st.HasToken = true
 
 	if remoteHasEmbeddedCredentials(st.RemoteURL) {
-		newRemoteURL, err := embedTokenInHTTPSURL(st.RemoteURL, userInfo, tokenValue)
+		newRemoteURL, err := plainHTTPSRemoteURL(st.RemoteURL)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: could not rewrite remote URL with the new token: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Warning: could not strip the old token from the remote URL: %v\n", err)
 		} else if err := writeRemote(st.Repo.AbsPath, st.RemoteName, newRemoteURL); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: could not update the remote with the new token: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Warning: could not strip the old token from the remote: %v\n", err)
 		} else {
 			st.RemoteURL = newRemoteURL
 		}
@@ -575,11 +573,10 @@ func revokeAndDeleteSecret(st *repoAuthStatus) error {
 	return nil
 }
 
-// remoteHasEmbeddedCredentials reports whether remoteURL already carries
-// userinfo (user:token@host) — the signal that auth itself wrote this URL
-// (setupGitLabRemote/setupGitHubRemote always embed a token), as opposed to
-// a bare URL the agent set itself via plain `git remote add`, which auth
-// never rewrites.
+// remoteHasEmbeddedCredentials reports whether remoteURL carries userinfo
+// (user:token@host) — a legacy URL written by an older auth, which embedded
+// the token. Rotate rewrites such a URL to its plain form so the old token
+// does not stay in .git/config; a URL without userinfo is left untouched.
 func remoteHasEmbeddedCredentials(remoteURL string) bool {
 	u, err := url.Parse(remoteURL)
 	if err != nil {
@@ -590,16 +587,17 @@ func remoteHasEmbeddedCredentials(remoteURL string) bool {
 
 // --- Shared helpers ---------------------------------------------------------
 
-// embedTokenInHTTPSURL builds an HTTPS remote URL with the bearer token
-// embedded as userinfo, e.g. https://oauth2:<TOKEN>@gitlab.com/owner/repo.git
-// — the mechanism both platforms now use identically (Git Remote &
-// Credential Spec §7's corrected GitHub decision).
-func embedTokenInHTTPSURL(rawURL, user, token string) (string, error) {
+// plainHTTPSRemoteURL builds the credential-free HTTPS remote URL auth
+// writes, e.g. https://gitlab.com/owner/repo.git — any userinfo in rawURL is
+// dropped. The token never goes into .git/config: inside the container, git
+// asks the devsys-git-credential helper, which reads the repo's mounted
+// secret (Git Remote & Credential Spec §7).
+func plainHTTPSRemoteURL(rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return "", fmt.Errorf("cannot parse %q: %w", rawURL, err)
 	}
-	u.User = url.UserPassword(user, token)
+	u.User = nil
 	if !strings.HasSuffix(u.Path, ".git") {
 		u.Path += ".git"
 	}

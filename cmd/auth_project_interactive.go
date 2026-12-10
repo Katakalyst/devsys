@@ -312,7 +312,7 @@ func rotateRepoToken(reader *bufio.Reader, st *repoAuthStatus) (bool, error) {
 		return false, nil
 	}
 
-	var tokenValue, userInfo string
+	var tokenValue string
 	var labels map[string]string
 
 	switch st.Platform {
@@ -325,7 +325,6 @@ func rotateRepoToken(reader *bufio.Reader, st *repoAuthStatus) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		userInfo = "oauth2"
 		if err := storeRepoSecret(st.SecretName, tokenValue, labels); err != nil {
 			return false, err
 		}
@@ -342,7 +341,6 @@ func rotateRepoToken(reader *bufio.Reader, st *repoAuthStatus) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		userInfo = "x-access-token"
 		if err := storeRepoSecret(st.SecretName, tokenValue, labels); err != nil {
 			return false, err
 		}
@@ -351,21 +349,19 @@ func rotateRepoToken(reader *bufio.Reader, st *repoAuthStatus) (bool, error) {
 	}
 	st.HasToken = true
 
-	// If the remote's URL has the old token embedded (the case whenever auth
-	// itself wrote it), plain `git push`/`pull` breaks silently the moment
-	// the old token is revoked unless the URL is rewritten too (Git Remote &
-	// Credential Spec §9's explicit "real mechanical detail" for rotate). A
-	// remote auth didn't write (no embedded userinfo) is left untouched,
-	// consistent with auth never rewriting a remote it didn't create.
+	// A legacy remote written by an older auth has the old token embedded in
+	// its URL; strip it so no token stays in .git/config (the credential
+	// helper reads the mounted secret instead). A remote without embedded
+	// userinfo is left untouched (Git Remote & Credential Spec §9).
 	if remoteHasEmbeddedCredentials(st.RemoteURL) {
-		newRemoteURL, err := embedTokenInHTTPSURL(st.RemoteURL, userInfo, tokenValue)
+		newRemoteURL, err := plainHTTPSRemoteURL(st.RemoteURL)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "  Warning: could not rewrite remote URL with the new token: %v\n", err)
+			fmt.Fprintf(os.Stderr, "  Warning: could not strip the old token from the remote URL: %v\n", err)
 		} else if err := writeRemote(st.Repo.AbsPath, st.RemoteName, newRemoteURL); err != nil {
-			fmt.Fprintf(os.Stderr, "  Warning: could not update the remote with the new token: %v\n", err)
+			fmt.Fprintf(os.Stderr, "  Warning: could not strip the old token from the remote: %v\n", err)
 		} else {
 			st.RemoteURL = newRemoteURL
-			fmt.Println("  -> remote URL updated with the new token")
+			fmt.Println("  -> old token removed from the remote URL")
 		}
 	}
 	return true, nil

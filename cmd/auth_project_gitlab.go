@@ -96,7 +96,7 @@ func setupGitLabRemote(reader *bufio.Reader, projectName string, st *repoAuthSta
 	if err != nil {
 		return "", "", nil, err
 	}
-	remoteURL, err = embedTokenInHTTPSURL(webURL, "oauth2", tokenValue)
+	remoteURL, err = plainHTTPSRemoteURL(webURL)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("cannot build remote URL: %w", err)
 	}
@@ -126,7 +126,7 @@ func setupGitLabRemoteScriptable(projectName string, st *repoAuthStatus, mode, n
 	if err != nil {
 		return "", "", nil, err
 	}
-	remoteURL, err = embedTokenInHTTPSURL(webURL, "oauth2", tokenValue)
+	remoteURL, err = plainHTTPSRemoteURL(webURL)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("cannot build remote URL: %w", err)
 	}
